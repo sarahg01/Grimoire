@@ -1,0 +1,671 @@
+import { useState, useEffect, useRef } from "react";
+
+/* ─── THEME ─── */
+const C = {
+  ink: "#0c0a15", deep: "#13101f", surface: "#1c1630", mist: "#241e3a",
+  glow: "#7c5cbf", aura: "#a87fd4", gold: "#c9a96e", moon: "#ede6ff",
+  fog: "#9d93b8", ember: "#e07b6e", teal: "#5bb8c4",
+};
+
+const G = {
+  purple: "linear-gradient(135deg,#7c5cbf,#5a3fa0)",
+  gold: "linear-gradient(135deg,#c9a96e,#a87840)",
+  glow: "0 0 40px rgba(124,92,191,.35)",
+  goldGlow: "0 0 40px rgba(201,169,110,.35)",
+};
+
+const globalCSS = `
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&family=Cinzel:wght@400;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0c0a15;color:#ede6ff;font-family:'DM Sans',sans-serif;font-weight:300;overflow-x:hidden}
+  ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#13101f}::-webkit-scrollbar-thumb{background:#3a2f5c;border-radius:3px}
+  @keyframes rise{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  @keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(30px,-20px) scale(1.04)}100%{transform:translate(-15px,15px) scale(.97)}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @keyframes trackScroll{to{transform:translateX(-50%)}}
+  textarea:focus,input:focus{border-color:rgba(124,92,191,.5)!important;box-shadow:0 0 0 3px rgba(124,92,191,.08)}
+`;
+
+function injectStyles() {
+  if (!document.getElementById("grim-css")) {
+    const s = document.createElement("style"); s.id="grim-css"; s.textContent=globalCSS; document.head.appendChild(s);
+  }
+}
+
+/* ── SHARED ── */
+function Orb({ size, color, top, left, right, bottom, delay=0, blur=80 }) {
+  return <div style={{position:"absolute",width:size,height:size,borderRadius:"50%",background:`radial-gradient(circle,${color} 0%,transparent 70%)`,filter:`blur(${blur}px)`,top,left,right,bottom,pointerEvents:"none",animation:`drift ${16+delay*4}s ease-in-out infinite alternate`,animationDelay:`${-delay*3}s`,zIndex:0}} />;
+}
+
+function StarCanvas() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext("2d"); let raf, stars=[];
+    const resize = () => { c.width=window.innerWidth; c.height=window.innerHeight; };
+    resize(); window.addEventListener("resize",resize);
+    for (let i=0;i<160;i++) stars.push({x:Math.random()*window.innerWidth,y:Math.random()*window.innerHeight,r:Math.random()*1.1+.2,phase:Math.random()*Math.PI*2,spd:Math.random()*.007+.002});
+    const draw = () => {
+      ctx.clearRect(0,0,c.width,c.height);
+      stars.forEach(s => { s.phase+=s.spd; const a=(Math.sin(s.phase)*.45+.55)*.65; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fillStyle=`rgba(168,127,212,${a})`; ctx.fill(); });
+      raf=requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize",resize); };
+  },[]);
+  return <canvas ref={ref} style={{position:"fixed",inset:0,zIndex:0,pointerEvents:"none"}} />;
+}
+
+function Nav({ page, setPage }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => { const h=()=>setScrolled(window.scrollY>30); window.addEventListener("scroll",h); return ()=>window.removeEventListener("scroll",h); },[]);
+  const links = [{id:"landing",label:"Home"},{id:"features",label:"Features"},{id:"companion",label:"Companion"},{id:"pricing",label:"Pricing"}];
+  return (
+    <nav style={{position:"fixed",top:0,left:0,right:0,zIndex:200,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem",background:scrolled?"rgba(12,10,21,0.96)":"rgba(12,10,21,0.75)",backdropFilter:"blur(16px)",borderBottom:scrolled?"1px solid rgba(124,92,191,.14)":"1px solid transparent",transition:"all .4s"}}>
+      <button onClick={()=>setPage("landing")} style={{background:"none",border:"none",cursor:"pointer",fontFamily:"'Cinzel',serif",fontSize:".95rem",letterSpacing:".25em",color:C.gold,display:"flex",alignItems:"center",gap:".5rem"}}>
+        <span style={{color:C.aura,animation:"pulse 2.5s infinite",fontSize:".7rem"}}>✦</span>GRIMOIRE
+      </button>
+      <div style={{display:"flex",alignItems:"center",gap:"1.5rem"}}>
+        {links.map(l=>(
+          <button key={l.id} onClick={()=>setPage(l.id)} style={{background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:".72rem",letterSpacing:".1em",textTransform:"uppercase",color:page===l.id?C.moon:C.fog,borderBottom:page===l.id?`1px solid ${C.aura}`:"1px solid transparent",paddingBottom:"2px",transition:"all .25s"}}>{l.label}</button>
+        ))}
+        <button onClick={()=>setPage("signup")} style={{background:G.purple,border:"none",cursor:"pointer",color:"white",padding:".45rem 1.3rem",borderRadius:"2rem",fontFamily:"'DM Sans',sans-serif",fontSize:".72rem",letterSpacing:".08em",boxShadow:"0 0 20px rgba(124,92,191,.3)",transition:"all .3s"}}>Enter →</button>
+      </div>
+    </nav>
+  );
+}
+
+function Eyebrow({ children, center }) {
+  return (
+    <div style={{fontFamily:"'Cinzel',serif",fontSize:".58rem",letterSpacing:".4em",color:C.gold,textTransform:"uppercase",marginBottom:".8rem",display:"flex",alignItems:"center",gap:".6rem",justifyContent:center?"center":"flex-start"}}>
+      <span style={{flex:1,maxWidth:32,height:1,background:`linear-gradient(to right,transparent,${C.gold})`}} />
+      {children}
+      <span style={{flex:1,maxWidth:32,height:1,background:`linear-gradient(to left,transparent,${C.gold})`}} />
+    </div>
+  );
+}
+
+function Title({ children, center, size="clamp(1.9rem,4.5vw,3.2rem)" }) {
+  return <h2 style={{fontFamily:"'Cormorant Garamond',serif",fontWeight:300,lineHeight:1.12,fontSize:size,textAlign:center?"center":"left",marginBottom:".7rem"}}>{children}</h2>;
+}
+
+function Btn({ children, variant="primary", onClick, full, style:sx }) {
+  const base = {cursor:"pointer",border:"none",borderRadius:"3rem",fontFamily:"'DM Sans',sans-serif",fontWeight:500,fontSize:".8rem",letterSpacing:".08em",padding:".8rem 2rem",transition:"all .3s",width:full?"100%":"auto",display:"inline-block",textAlign:"center"};
+  const v = {
+    primary:{background:G.purple,color:"white",boxShadow:G.glow},
+    gold:{background:G.gold,color:"#1a1000",fontWeight:600,boxShadow:G.goldGlow},
+    ghost:{background:"transparent",color:C.fog,border:`1px solid rgba(157,147,184,.25)`},
+    outline:{background:"transparent",color:C.aura,border:`1px solid rgba(124,92,191,.4)`},
+  };
+  return <button style={{...base,...v[variant],...sx}} onClick={onClick}
+    onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.filter="brightness(1.12)";}}
+    onMouseLeave={e=>{e.currentTarget.style.transform="translateY(0)";e.currentTarget.style.filter="";}}>{children}</button>;
+}
+
+/* ── LANDING ── */
+function LandingPage({ setPage }) {
+  const [show, setShow] = useState(false);
+  useEffect(()=>{ const t=setTimeout(()=>setShow(true),60); return ()=>clearTimeout(t); },[]);
+  const d = n => ({animationDelay:`${n}s`,opacity:show?undefined:0,animation:`rise .9s ease ${n}s both`});
+
+  return (
+    <div style={{minHeight:"100vh",position:"relative",overflow:"hidden"}}>
+      <Orb size="600px" color="rgba(124,92,191,.2)" top="-200px" left="-100px" delay={0}/>
+      <Orb size="430px" color="rgba(91,184,196,.13)" bottom="-80px" right="-80px" delay={2}/>
+      <Orb size="280px" color="rgba(201,169,110,.09)" top="40%" left="55%" delay={4}/>
+
+      {/* HERO */}
+      <div style={{position:"relative",zIndex:1,minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",textAlign:"center",padding:"8rem 1.5rem 6rem"}}>
+        <div style={d(.3)} className="rise-el">
+          <span style={{fontFamily:"'Cinzel',serif",fontSize:".58rem",letterSpacing:".45em",color:C.gold,textTransform:"uppercase"}}>✦ AI-Powered Emotional Universe</span>
+        </div>
+
+        <h1 style={{...d(.55),fontFamily:"'Cormorant Garamond',serif",fontWeight:300,fontSize:"clamp(2.8rem,8vw,6.2rem)",lineHeight:1.06,marginTop:"1.5rem",marginBottom:"1.3rem"}}>
+          Your mind deserves<br/>
+          <em style={{fontStyle:"italic",background:"linear-gradient(135deg,#a87fd4,#c9a96e)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text"}}>a beautiful space.</em>
+        </h1>
+
+        <p style={{...d(.8),color:C.fog,fontSize:".92rem",lineHeight:1.75,maxWidth:450,marginBottom:"2.5rem"}}>
+          Grimoire is your digital sanctuary — an AI-powered journal that understands your emotions, learns your patterns, and grows with you every day.
+        </p>
+
+        <div style={{...d(1),display:"flex",gap:"1rem",flexWrap:"wrap",justifyContent:"center",marginBottom:"3rem"}}>
+          <Btn onClick={()=>setPage("signup")}>✦ Enter Your Grimoire</Btn>
+          <Btn variant="ghost" onClick={()=>setPage("features")}>Discover the magic</Btn>
+        </div>
+
+        <div style={{...d(1.3),display:"flex",gap:".8rem",flexWrap:"wrap",justifyContent:"center"}}>
+          {[{icon:"🪶",label:"Journal"},{icon:"🔮",label:"AI Insights"},{icon:"🌙",label:"Mood Tracking"},{icon:"✨",label:"Goals"}].map(f=>(
+            <div key={f.label} style={{background:"rgba(28,22,48,.8)",border:"1px solid rgba(124,92,191,.18)",borderRadius:".8rem",padding:".6rem 1rem",display:"flex",alignItems:"center",gap:".5rem",fontSize:".75rem",color:C.fog}}>
+              {f.icon} {f.label}
+            </div>
+          ))}
+        </div>
+
+        <div style={{position:"absolute",bottom:"2rem",left:"50%",transform:"translateX(-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:".3rem"}}>
+          <div style={{width:1,height:48,background:`linear-gradient(to bottom,${C.aura},transparent)`,animation:"pulse 2s infinite"}}/>
+          <span style={{fontSize:".52rem",letterSpacing:".3em",color:C.fog,opacity:.5,textTransform:"uppercase"}}>Scroll</span>
+        </div>
+      </div>
+
+      {/* Stats strip */}
+      <div style={{position:"relative",zIndex:1,background:C.surface,borderTop:"1px solid rgba(124,92,191,.1)",borderBottom:"1px solid rgba(124,92,191,.1)",padding:"2.2rem 1.5rem"}}>
+        <div style={{maxWidth:800,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"2rem",textAlign:"center"}}>
+          {[{num:"100K+",label:"Souls writing daily"},{num:"4.9★",label:"Average rating"},{num:"21 days",label:"Avg habit formed"}].map(s=>(
+            <div key={s.label}>
+              <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"2rem",color:C.aura,fontWeight:300}}>{s.num}</div>
+              <div style={{fontSize:".72rem",color:C.fog,marginTop:".3rem"}}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Testimonials */}
+      <div style={{position:"relative",zIndex:1,background:C.deep,padding:"4rem 0",overflow:"hidden"}}>
+        <div style={{textAlign:"center",marginBottom:"2.5rem",padding:"0 1.5rem"}}>
+          <Eyebrow center>From the Community</Eyebrow>
+          <Title center>Thousands of <em style={{fontStyle:"italic",color:C.aura}}>inner worlds</em> transformed.</Title>
+        </div>
+        <TestimonialTrack/>
+      </div>
+
+      {/* Bottom CTA */}
+      <div style={{position:"relative",zIndex:1,background:C.ink,padding:"5rem 1.5rem",textAlign:"center"}}>
+        <Eyebrow center>Begin Now</Eyebrow>
+        <Title center size="clamp(2rem,5vw,3.8rem)">Turn your thoughts into a <em style={{fontStyle:"italic",color:C.aura}}>universe.</em></Title>
+        <p style={{color:C.fog,marginBottom:"2rem",fontSize:".88rem"}}>No credit card. No email required. Start in 30 seconds.</p>
+        <div style={{display:"flex",gap:"1rem",justifyContent:"center",flexWrap:"wrap"}}>
+          <Btn onClick={()=>setPage("signup")}>Start Writing Free</Btn>
+          <Btn variant="outline" onClick={()=>setPage("pricing")}>View Pricing</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TESTIS = [
+  {text:"I've tried every journaling app. Grimoire is the first that genuinely feels like it knows me. The AI reflections moved me to tears after week 3.",name:"Aanya R.",role:"Design Student",init:"AR",c:C.glow},
+  {text:"Dark academia theme + Stoic companion = I actually want to open this every morning. My anxiety has measurably improved.",name:"Mihail T.",role:"Software Engineer",init:"MT",c:C.teal},
+  {text:"Monthly life chapters feature is extraordinary. Reading the AI narrative about my struggles felt like reading a novel — about myself.",name:"Priya S.",role:"Content Creator",init:"PS",c:C.gold},
+  {text:"The streak system isn't punishing. I missed 2 days and it wrote me a kind note instead of scolding me. That changed how I feel about habits.",name:"Jake L.",role:"Freelancer",init:"JL",c:C.ember},
+  {text:"Burnout detection flagged my sister's stress spikes two weeks before she acknowledged she was struggling. This alone is worth the price.",name:"Nour A.",role:"Therapist",init:"NA",c:C.aura},
+  {text:"8 months in. The mood garden visualization of my year is the most beautiful data I've seen. And it's entirely mine.",name:"Riya M.",role:"Graduate Student",init:"RM",c:C.teal},
+];
+
+function TestimonialTrack() {
+  const all = [...TESTIS,...TESTIS];
+  return (
+    <div style={{overflow:"hidden"}}>
+      <div style={{display:"flex",gap:"1.2rem",animation:"trackScroll 48s linear infinite",width:"max-content"}}>
+        {all.map((t,i)=>(
+          <div key={i} style={{width:285,flexShrink:0,background:C.surface,border:"1px solid rgba(124,92,191,.14)",borderRadius:"1.1rem",padding:"1.5rem"}}>
+            <div style={{color:C.gold,fontSize:".65rem",letterSpacing:".1em",marginBottom:".7rem"}}>★★★★★</div>
+            <p style={{fontSize:".8rem",color:C.fog,lineHeight:1.7,marginBottom:"1.1rem",fontStyle:"italic"}}>"{t.text}"</p>
+            <div style={{display:"flex",alignItems:"center",gap:".7rem"}}>
+              <div style={{width:32,height:32,borderRadius:"50%",background:t.c+"22",border:`1px solid ${t.c}44`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:".68rem",color:t.c,fontWeight:500}}>{t.init}</div>
+              <div>
+                <div style={{fontSize:".78rem",color:C.moon,fontWeight:500}}>{t.name}</div>
+                <div style={{fontSize:".65rem",color:C.fog}}>{t.role}</div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── FEATURES PAGE ── */
+const FEATS = [
+  {icon:"🪶",title:"Journaling",desc:"Write freely, use guided prompts, or dictate via voice. Every word is encrypted and yours alone.",color:C.aura},
+  {icon:"🔮",title:"AI Reflection",desc:"Your companion surfaces emotional patterns, recurring thoughts, and gentle insights — never diagnoses.",color:C.glow},
+  {icon:"🌙",title:"Mood Tracker",desc:"Log your emotional aura daily. Watch your mood garden bloom across weeks and seasons.",color:C.teal},
+  {icon:"✨",title:"Goal Systems",desc:"Set intentions, break them into micro-rituals, and let your companion remember your aspirations.",color:C.gold},
+  {icon:"🌿",title:"Gratitude Logs",desc:"A dedicated morning practice. Small noticing compounded daily creates a massive shift over months.",color:"#7bc47f"},
+  {icon:"🎨",title:"Aesthetic Themes",desc:"Dark academia, celestial, cozy, cyberpunk, nature, minimalist, dreamy — 20+ total in Premium.",color:C.ember},
+  {icon:"🌀",title:"Emotional Analytics",desc:"Beautiful charts reveal burnout signals, confidence peaks, productivity cycles — your emotional fingerprint.",color:C.aura},
+  {icon:"📖",title:"Life Chapters",desc:"Monthly AI-generated narratives turn your raw entries into a cinematic autobiography of growth.",color:C.gold},
+  {icon:"🏆",title:"Gamification",desc:"Streaks, emotional level-ups, seasonal badges, unlockable themes. The app feels alive.",color:C.teal},
+  {icon:"🎙️",title:"Voice Journaling",desc:"Speak freely. AI transcribes, analyzes emotional tone, and integrates with your written entries.",color:C.glow},
+  {icon:"🔒",title:"Private Journals",desc:"Password-lock specific vaults. Hidden journals for thoughts you're not ready to revisit yet.",color:C.fog},
+  {icon:"💌",title:"Future-Self Letters",desc:"Write letters to yourself 6 months out. Grimoire delivers them — and reflects on how far you've come.",color:C.ember},
+];
+
+function FeatCard({ icon, title, desc, color }) {
+  const [h, setH] = useState(false);
+  return (
+    <div onMouseEnter={()=>setH(true)} onMouseLeave={()=>setH(false)} style={{background:h?C.surface:C.deep,padding:"1.8rem",cursor:"default",transition:"background .3s",position:"relative",overflow:"hidden"}}>
+      {h && <div style={{position:"absolute",inset:0,background:`linear-gradient(135deg,${color}0a,transparent)`,pointerEvents:"none"}}/>}
+      <div style={{fontSize:"1.5rem",marginBottom:".9rem"}}>{icon}</div>
+      <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.15rem",color:C.moon,marginBottom:".45rem"}}>{title}</div>
+      <p style={{fontSize:".77rem",color:C.fog,lineHeight:1.65}}>{desc}</p>
+    </div>
+  );
+}
+
+function FeaturesPage({ setPage }) {
+  return (
+    <div style={{minHeight:"100vh",background:C.ink,paddingTop:"5rem"}}>
+      <Orb size="500px" color="rgba(124,92,191,.13)" top="-100px" right="-100px"/>
+      <div style={{maxWidth:1080,margin:"0 auto",padding:"4rem 1.5rem"}}>
+        <div style={{textAlign:"center",marginBottom:"3.5rem"}}>
+          <Eyebrow center>Everything Inside</Eyebrow>
+          <Title center>Every part of your<br/><em style={{fontStyle:"italic",color:C.aura}}>inner world</em>, tended.</Title>
+          <p style={{color:C.fog,fontSize:".88rem",lineHeight:1.7,maxWidth:460,margin:".5rem auto 0"}}>Twelve interwoven systems that work as one seamless practice — not a feature list, but a living experience.</p>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))",gap:"1px",background:"rgba(124,92,191,.08)",border:"1px solid rgba(124,92,191,.1)",borderRadius:"1.4rem",overflow:"hidden",marginBottom:"3rem"}}>
+          {FEATS.map(f=><FeatCard key={f.title} {...f}/>)}
+        </div>
+        <div style={{textAlign:"center",display:"flex",gap:"1rem",justifyContent:"center",flexWrap:"wrap"}}>
+          <Btn onClick={()=>setPage("signup")}>Start Free Today</Btn>
+          <Btn variant="outline" onClick={()=>setPage("pricing")}>See Pricing</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── COMPANION PAGE ── */
+const COMPANIONS = [
+  {glyph:"🌿",name:"Calm Mentor",mood:"Grounding presence. Deep, slow questions. Clarity in chaos.",color:"#7bc47f",sample:"What's one thing weighing on you right now — not the whole story, just the core of it?"},
+  {glyph:"🧙",name:"Fantasy Wizard",mood:"Whimsical and wise. Frames your life as an epic quest.",color:C.aura,sample:"Every hero faces a threshold moment. Which chapter of your story are you in today, brave soul?"},
+  {glyph:"☕",name:"Cozy Friend",mood:"Warm and playful. Feels like journaling with your best friend.",color:C.gold,sample:"Okay, spill — what's actually been on your mind lately? No filter needed here."},
+  {glyph:"🪨",name:"Stoic Guide",mood:"Philosophical and direct. Strips emotion down to signal.",color:C.teal,sample:"Of all you're carrying right now, what is actually within your control to change today?"},
+  {glyph:"⚡",name:"Coach",mood:"Action-first. Turns reflection into momentum and concrete plans.",color:C.ember,sample:"What's the one move — however small — that would make tomorrow meaningfully different from today?"},
+  {glyph:"🌊",name:"Deep Listener",mood:"Purely empathetic. Holds space without rushing to fix.",color:C.fog,sample:"I'm here. There's no rush, no right answer. What do you most need to be heard about right now?"},
+];
+
+function CompanionPage({ setPage }) {
+  const [sel, setSel] = useState(0);
+  const c = COMPANIONS[sel];
+  return (
+    <div style={{minHeight:"100vh",background:C.ink,paddingTop:"5rem"}}>
+      <Orb size="450px" color="rgba(124,92,191,.16)" top="-80px" left="-80px"/>
+      <Orb size="350px" color="rgba(201,169,110,.09)" bottom="0" right="-60px"/>
+      <div style={{maxWidth:960,margin:"0 auto",padding:"4rem 1.5rem"}}>
+        <div style={{textAlign:"center",marginBottom:"3rem"}}>
+          <Eyebrow center>Your AI Companion</Eyebrow>
+          <Title center>Choose your<br/><em style={{fontStyle:"italic",color:C.aura}}>reflection guide</em>.</Title>
+          <p style={{color:C.fog,fontSize:".85rem",lineHeight:1.7,maxWidth:440,margin:".5rem auto 0"}}>Each personality adapts its tone and insights to how you need to be met — today.</p>
+        </div>
+
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(145px,1fr))",gap:"1rem",marginBottom:"2.5rem"}}>
+          {COMPANIONS.map((cp,i)=>(
+            <div key={cp.name} onClick={()=>setSel(i)} style={{background:sel===i?`${cp.color}14`:C.surface,border:`1px solid ${sel===i?cp.color:"rgba(124,92,191,.15)"}`,borderRadius:"1.1rem",padding:"1.4rem 1rem",textAlign:"center",cursor:"pointer",transition:"all .3s",transform:sel===i?"translateY(-4px)":"none",boxShadow:sel===i?`0 12px 40px ${cp.color}22`:"none"}}>
+              <div style={{fontSize:"1.7rem",marginBottom:".6rem"}}>{cp.glyph}</div>
+              <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:".95rem",color:C.moon,marginBottom:".3rem"}}>{cp.name}</div>
+              <div style={{fontSize:".65rem",color:C.fog,lineHeight:1.5}}>{cp.mood}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{background:C.surface,border:`1px solid ${c.color}33`,borderRadius:"1.4rem",padding:"2rem",marginBottom:"2rem"}}>
+          <div style={{display:"flex",alignItems:"center",gap:".8rem",marginBottom:"1.4rem"}}>
+            <div style={{width:42,height:42,borderRadius:"50%",background:`${c.color}22`,border:`1px solid ${c.color}44`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1.2rem"}}>{c.glyph}</div>
+            <div>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".65rem",letterSpacing:".2em",color:c.color}}>{c.name.toUpperCase()}</div>
+              <div style={{fontSize:".65rem",color:C.fog}}>Your AI companion · Active</div>
+            </div>
+          </div>
+          <div style={{background:`${c.color}0d`,border:`1px solid ${c.color}22`,borderRadius:".9rem",padding:"1.1rem",fontStyle:"italic",color:C.fog,fontSize:".85rem",lineHeight:1.7,marginBottom:"1rem"}}>
+            "{c.sample}"
+          </div>
+          <div style={{background:C.mist,borderRadius:".75rem",padding:".85rem 1.1rem",fontSize:".78rem",color:C.fog+"88",fontStyle:"italic"}}>
+            Write your response here...
+          </div>
+        </div>
+
+        <p style={{textAlign:"center",fontSize:".68rem",color:C.fog,opacity:.45,fontStyle:"italic",marginBottom:"2rem"}}>Your companion is not a therapist. It is a reflection mirror for your own growth.</p>
+        <div style={{textAlign:"center"}}><Btn onClick={()=>setPage("signup")}>Choose This Companion →</Btn></div>
+      </div>
+    </div>
+  );
+}
+
+/* ── PRICING PAGE ── */
+const FREE_F = ["Unlimited journaling","8 aesthetic themes","Daily mood tracker","Morning intentions & night reflections","Goal tracking","Habit tracker","Streak system & badges","Basic weekly summary","Calendar journal view","AI motivational quotes"];
+const PREM_F = ["Everything in Free","20+ premium themes","Animated backgrounds & ambient music","AI companion (6 personalities)","Voice journaling","Advanced emotional analytics","Burnout & stress detection","Monthly life chapter reports","Future-self letters","Dream tracker & vision board","AI memory system","Password-locked journals","Export to PDF","Multi-device sync","Offline mode"];
+
+function PricingPage({ setPage }) {
+  const [yearly, setYearly] = useState(false);
+  return (
+    <div style={{minHeight:"100vh",background:C.ink,paddingTop:"5rem"}}>
+      <Orb size="500px" color="rgba(124,92,191,.15)" top="-150px" left="45%"/>
+      <div style={{maxWidth:860,margin:"0 auto",padding:"4rem 1.5rem"}}>
+        <div style={{textAlign:"center",marginBottom:"2.8rem"}}>
+          <Eyebrow center>Choose Your Path</Eyebrow>
+          <Title center>Grow freely.<br/><em style={{fontStyle:"italic",color:C.aura}}>Ascend</em> with premium.</Title>
+          <p style={{color:C.fog,fontSize:".85rem",marginBottom:"1.8rem"}}>No credit card required to start.</p>
+          <div style={{display:"inline-flex",background:C.surface,border:"1px solid rgba(124,92,191,.2)",borderRadius:"3rem",padding:".3rem",gap:".2rem"}}>
+            {["Monthly","Yearly"].map(t=>(
+              <button key={t} onClick={()=>setYearly(t==="Yearly")} style={{background:(t==="Yearly")===yearly?G.purple:"transparent",border:"none",cursor:"pointer",color:(t==="Yearly")===yearly?"white":C.fog,padding:".4rem 1.3rem",borderRadius:"3rem",fontSize:".72rem",fontFamily:"'DM Sans',sans-serif",letterSpacing:".06em",transition:"all .25s"}}>
+                {t} {t==="Yearly"&&<span style={{fontSize:".6rem",color:(t==="Yearly")===yearly?"#ffd580":C.gold}}> −44%</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"1.3rem",marginBottom:"1.8rem"}}>
+          {/* Free */}
+          <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.2)",borderRadius:"1.4rem",padding:"2rem"}}>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:".95rem",letterSpacing:".1em",marginBottom:".4rem"}}>Free</div>
+            <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"2.8rem",fontWeight:300,color:C.aura,lineHeight:1}}>
+              ₹0 <span style={{fontSize:".9rem",color:C.fog,fontFamily:"'DM Sans',sans-serif",fontWeight:300}}>/forever</span>
+            </div>
+            <p style={{fontSize:".76rem",color:C.fog,margin:".7rem 0 1.3rem",lineHeight:1.6}}>Build the habit. Feel the magic.</p>
+            <ul style={{listStyle:"none",marginBottom:"1.8rem"}}>
+              {FREE_F.map(f=>(
+                <li key={f} style={{fontSize:".77rem",color:C.fog,padding:".38rem 0",borderBottom:"1px solid rgba(124,92,191,.07)",display:"flex",alignItems:"center",gap:".55rem"}}>
+                  <span style={{color:C.aura,fontSize:".55rem"}}>◈</span>{f}
+                </li>
+              ))}
+            </ul>
+            <Btn full variant="outline" onClick={()=>setPage("signup")}>Begin Your Journey</Btn>
+          </div>
+
+          {/* Premium */}
+          <div style={{background:"linear-gradient(145deg,#221740,#1a1036)",border:"1px solid rgba(168,127,212,.38)",borderRadius:"1.4rem",padding:"2rem",position:"relative",overflow:"hidden"}}>
+            <div style={{position:"absolute",top:"-50px",right:"-50px",width:180,height:180,borderRadius:"50%",background:"radial-gradient(circle,rgba(201,169,110,.1),transparent 70%)",pointerEvents:"none"}}/>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:".52rem",letterSpacing:".3em",background:G.gold,color:"#1a1000",padding:".28rem .85rem",borderRadius:"2rem",display:"inline-block",marginBottom:".9rem"}}>✦ Most Beloved</div>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:".95rem",letterSpacing:".1em",color:C.gold,marginBottom:".4rem"}}>Premium</div>
+            <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"2.8rem",fontWeight:300,color:C.gold,lineHeight:1}}>
+              ₹{yearly?"83":"149"} <span style={{fontSize:".9rem",color:C.fog,fontFamily:"'DM Sans',sans-serif",fontWeight:300}}>/month</span>
+            </div>
+            {yearly&&<div style={{fontSize:".68rem",color:C.fog,marginBottom:".4rem"}}>Billed ₹999/year</div>}
+            <p style={{fontSize:".76rem",color:C.fog,margin:".7rem 0 1.3rem",lineHeight:1.6}}>Full grimoire — AI companion, deep insights, premium aesthetics.</p>
+            <ul style={{listStyle:"none",marginBottom:"1.8rem"}}>
+              {PREM_F.map(f=>(
+                <li key={f} style={{fontSize:".77rem",color:C.fog,padding:".38rem 0",borderBottom:"1px solid rgba(124,92,191,.07)",display:"flex",alignItems:"center",gap:".55rem"}}>
+                  <span style={{color:C.gold,fontSize:".55rem"}}>◈</span>{f}
+                </li>
+              ))}
+            </ul>
+            <Btn full variant="gold" onClick={()=>setPage("signup")}>Unlock Your Grimoire</Btn>
+          </div>
+        </div>
+        <p style={{textAlign:"center",fontSize:".68rem",color:C.fog,opacity:.45}}>Cancel anytime · Secure payments via Razorpay · End-to-end encrypted</p>
+      </div>
+    </div>
+  );
+}
+
+/* ── SIGNUP PAGE ── */
+function SignupPage({ setPage }) {
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState({username:"",password:""});
+  const [theme, setTheme] = useState(null);
+  const [companion, setCompanion] = useState(null);
+
+  const THEMES = [
+    {id:"academia",label:"Dark Academia",emoji:"📚",color:"#8b7355"},
+    {id:"celestial",label:"Celestial",emoji:"🌌",color:C.aura},
+    {id:"fantasy",label:"Fantasy",emoji:"🧙",color:"#7bc47f"},
+    {id:"cozy",label:"Cozy",emoji:"☕",color:C.gold},
+    {id:"cyber",label:"Cyberpunk",emoji:"⚡",color:C.teal},
+    {id:"nature",label:"Nature",emoji:"🌿",color:"#7bc47f"},
+    {id:"minimal",label:"Minimalist",emoji:"◯",color:C.fog},
+    {id:"dreamy",label:"Dreamy",emoji:"🌸",color:C.ember},
+  ];
+
+  return (
+    <div style={{minHeight:"100vh",background:C.ink,paddingTop:"5rem",display:"flex",alignItems:"center",justifyContent:"center",padding:"6rem 1.5rem 2rem"}}>
+      <Orb size="500px" color="rgba(124,92,191,.18)" top="-100px" left="40%"/>
+
+      <div style={{width:"100%",maxWidth:460,position:"relative",zIndex:1}}>
+        {/* Progress dots */}
+        <div style={{display:"flex",gap:".4rem",marginBottom:"2.2rem",justifyContent:"center"}}>
+          {[1,2,3,4].map(n=>(
+            <div key={n} style={{height:4,borderRadius:2,background:n<=step?G.purple:"rgba(124,92,191,.15)",width:n<=step?32:20,transition:"all .4s"}}/>
+          ))}
+        </div>
+
+        <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.22)",borderRadius:"1.5rem",padding:"2.2rem"}}>
+
+          {step===1&&(
+            <div>
+              <Eyebrow center>Begin</Eyebrow>
+              <Title center>Open your<br/><em style={{fontStyle:"italic",color:C.aura}}>grimoire</em>.</Title>
+              <p style={{color:C.fog,fontSize:".8rem",textAlign:"center",marginBottom:"1.8rem",lineHeight:1.6}}>No email required. No credit card. Just you and your thoughts.</p>
+              <div style={{marginBottom:"1.1rem"}}>
+                <label style={{fontSize:".65rem",letterSpacing:".1em",color:C.fog,display:"block",marginBottom:".45rem",textTransform:"uppercase"}}>Username</label>
+                <input value={form.username} onChange={e=>setForm({...form,username:e.target.value})} placeholder="your_username" style={{width:"100%",background:C.mist,border:"1px solid rgba(124,92,191,.2)",borderRadius:".7rem",padding:".8rem .9rem",color:C.moon,fontSize:".85rem",fontFamily:"'DM Sans',sans-serif",outline:"none",transition:"border .2s"}}/>
+              </div>
+              <div style={{marginBottom:"1.8rem"}}>
+                <label style={{fontSize:".65rem",letterSpacing:".1em",color:C.fog,display:"block",marginBottom:".45rem",textTransform:"uppercase"}}>Password</label>
+                <input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} placeholder="••••••••" style={{width:"100%",background:C.mist,border:"1px solid rgba(124,92,191,.2)",borderRadius:".7rem",padding:".8rem .9rem",color:C.moon,fontSize:".85rem",fontFamily:"'DM Sans',sans-serif",outline:"none",transition:"border .2s"}}/>
+              </div>
+              <Btn full onClick={()=>{ if(form.username&&form.password) setStep(2); }}>Continue →</Btn>
+              <p style={{textAlign:"center",fontSize:".68rem",color:C.fog,marginTop:".9rem",opacity:.55}}>Add email anytime to sync across devices</p>
+            </div>
+          )}
+
+          {step===2&&(
+            <div>
+              <Eyebrow center>Step 2 of 3</Eyebrow>
+              <Title center>What world should your<br/><em style={{fontStyle:"italic",color:C.aura}}>journal feel like?</em></Title>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:".7rem",margin:"1.6rem 0"}}>
+                {THEMES.map(t=>(
+                  <div key={t.id} onClick={()=>setTheme(t.id)} style={{background:theme===t.id?`${t.color}18`:C.mist,border:`1px solid ${theme===t.id?t.color:"rgba(124,92,191,.12)"}`,borderRadius:".9rem",padding:".9rem",cursor:"pointer",textAlign:"center",transition:"all .25s",transform:theme===t.id?"scale(1.03)":"scale(1)"}}>
+                    <div style={{fontSize:"1.3rem",marginBottom:".35rem"}}>{t.emoji}</div>
+                    <div style={{fontSize:".72rem",color:theme===t.id?C.moon:C.fog}}>{t.label}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{display:"flex",gap:".7rem"}}>
+                <Btn variant="ghost" onClick={()=>setStep(1)}>← Back</Btn>
+                <Btn full onClick={()=>{ if(theme) setStep(3); }}>Continue →</Btn>
+              </div>
+            </div>
+          )}
+
+          {step===3&&(
+            <div>
+              <Eyebrow center>Step 3 of 3</Eyebrow>
+              <Title center>Choose your<br/><em style={{fontStyle:"italic",color:C.aura}}>companion</em>.</Title>
+              <div style={{display:"flex",flexDirection:"column",gap:".6rem",margin:"1.6rem 0"}}>
+                {COMPANIONS.map((cp,i)=>(
+                  <div key={cp.name} onClick={()=>setCompanion(i)} style={{background:companion===i?`${cp.color}12`:C.mist,border:`1px solid ${companion===i?cp.color:"rgba(124,92,191,.12)"}`,borderRadius:".9rem",padding:".9rem 1.1rem",cursor:"pointer",display:"flex",alignItems:"center",gap:".9rem",transition:"all .25s"}}>
+                    <span style={{fontSize:"1.3rem"}}>{cp.glyph}</span>
+                    <div style={{flex:1}}>
+                      <div style={{fontSize:".82rem",color:C.moon,fontFamily:"'Cormorant Garamond',serif"}}>{cp.name}</div>
+                      <div style={{fontSize:".68rem",color:C.fog}}>{cp.mood}</div>
+                    </div>
+                    {companion===i&&<span style={{color:cp.color,fontSize:".8rem"}}>✦</span>}
+                  </div>
+                ))}
+              </div>
+              <div style={{display:"flex",gap:".7rem"}}>
+                <Btn variant="ghost" onClick={()=>setStep(2)}>← Back</Btn>
+                <Btn full onClick={()=>{ if(companion!==null) setStep(4); }}>Awaken Grimoire ✦</Btn>
+              </div>
+            </div>
+          )}
+
+          {step===4&&(
+            <div style={{textAlign:"center",padding:"1rem 0"}}>
+              <div style={{fontSize:"2.5rem",marginBottom:"1rem",animation:"float 2s ease-in-out infinite"}}>✦</div>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".65rem",letterSpacing:".3em",color:C.gold,marginBottom:"1rem"}}>YOUR GRIMOIRE HAS AWAKENED</div>
+              <Title center><em style={{fontStyle:"italic",color:C.aura}}>Welcome, {form.username}.</em></Title>
+              <p style={{color:C.fog,fontSize:".82rem",lineHeight:1.7,marginBottom:"2rem"}}>
+                Your {COMPANIONS[companion]?.name} companion is ready.<br/>Your {THEMES.find(t=>t.id===theme)?.label} world awaits.<br/>Your story begins now.
+              </p>
+              <Btn full onClick={()=>setPage("dashboard")}>Enter My Grimoire →</Btn>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── DASHBOARD PAGE ── */
+const MOODS_D = [
+  {emoji:"🌟",label:"Radiant",color:C.gold},{emoji:"🌿",label:"Calm",color:"#7bc47f"},
+  {emoji:"🌊",label:"Flowing",color:C.teal},{emoji:"🌙",label:"Reflective",color:C.aura},
+  {emoji:"⛅",label:"Mixed",color:C.fog},{emoji:"🌧️",label:"Heavy",color:C.ember},
+];
+
+function DashboardPage({ setPage }) {
+  const [entry, setEntry] = useState("");
+  const [mood, setMood] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const [gratitude, setGratitude] = useState("");
+  const [goals, setGoals] = useState([
+    {label:"Morning meditation",done:true},{label:"30 min deep work",done:true},
+    {label:"Evening walk",done:false},{label:"Gratitude log",done:false},
+  ]);
+
+  const toggleGoal = i => setGoals(g=>g.map((x,j)=>j===i?{...x,done:!x.done}:x));
+
+  return (
+    <div style={{minHeight:"100vh",background:C.ink,paddingTop:"5rem"}}>
+      <div style={{maxWidth:960,margin:"0 auto",padding:"2.5rem 1.5rem"}}>
+
+        {/* Header */}
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"2.2rem",flexWrap:"wrap",gap:"1rem"}}>
+          <div>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".3em",color:C.gold,marginBottom:".4rem"}}>✦ YOUR GRIMOIRE</div>
+            <h1 style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"2rem",fontWeight:300}}>Good evening, <em style={{fontStyle:"italic",color:C.aura}}>Soul.</em></h1>
+          </div>
+          <div style={{display:"flex",gap:".8rem"}}>
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.2)",borderRadius:"1rem",padding:".7rem 1.1rem",textAlign:"center"}}>
+              <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.7rem",color:C.aura,lineHeight:1}}>21</div>
+              <div style={{fontSize:".58rem",color:C.fog,letterSpacing:".06em"}}>Day Streak</div>
+            </div>
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.2)",borderRadius:"1rem",padding:".7rem 1.1rem",textAlign:"center"}}>
+              <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.7rem",color:C.gold,lineHeight:1}}>84%</div>
+              <div style={{fontSize:".58rem",color:C.fog,letterSpacing:".06em"}}>Wellness</div>
+            </div>
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.2)",borderRadius:"1rem",padding:".7rem 1.1rem",textAlign:"center",cursor:"pointer"}} onClick={()=>setPage("pricing")}>
+              <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.7rem",color:C.teal,lineHeight:1}}>↑</div>
+              <div style={{fontSize:".58rem",color:C.fog,letterSpacing:".06em"}}>Upgrade</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Grid */}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 320px",gap:"1.3rem",alignItems:"start"}}>
+
+          {/* Main column */}
+          <div style={{display:"flex",flexDirection:"column",gap:"1.2rem"}}>
+
+            {/* Mood */}
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1.2rem",padding:"1.5rem"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:".9rem"}}>TODAY'S AURA</div>
+              <div style={{display:"flex",gap:".6rem",flexWrap:"wrap"}}>
+                {MOODS_D.map(m=>(
+                  <div key={m.label} onClick={()=>setMood(m.label)} style={{background:mood===m.label?`${m.color}20`:C.mist,border:`1px solid ${mood===m.label?m.color:"rgba(124,92,191,.12)"}`,borderRadius:".75rem",padding:".45rem .85rem",cursor:"pointer",display:"flex",alignItems:"center",gap:".4rem",transition:"all .2s",fontSize:".73rem",color:mood===m.label?C.moon:C.fog}}>
+                    {m.emoji} {m.label}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Journal entry */}
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1.2rem",padding:"1.5rem"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:".9rem"}}>TODAY'S ENTRY</div>
+              {!saved?(
+                <>
+                  <div style={{display:"flex",gap:".5rem",flexWrap:"wrap",marginBottom:".9rem"}}>
+                    {["How are you feeling today?","What occupied your mind?","What made today meaningful?"].map(p=>(
+                      <button key={p} onClick={()=>setEntry(p+" ")} style={{background:"rgba(124,92,191,.08)",border:"1px solid rgba(124,92,191,.15)",borderRadius:"2rem",padding:".3rem .8rem",cursor:"pointer",fontSize:".68rem",color:C.fog,fontFamily:"'DM Sans',sans-serif",transition:"all .2s"}}>
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea value={entry} onChange={e=>setEntry(e.target.value)} placeholder="Let your thoughts flow freely..."
+                    style={{width:"100%",minHeight:160,background:C.mist,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1rem",padding:".9rem",color:C.moon,fontSize:".88rem",fontFamily:"'Cormorant Garamond',serif",fontWeight:300,lineHeight:1.7,resize:"vertical",outline:"none",transition:"border .2s"}}/>
+                  <div style={{display:"flex",justifyContent:"flex-end",marginTop:".9rem"}}>
+                    <Btn onClick={()=>{ if(entry.trim()) setSaved(true); }}>Save Entry ✦</Btn>
+                  </div>
+                </>
+              ):(
+                <div style={{textAlign:"center",padding:"2rem 0"}}>
+                  <div style={{fontSize:"2rem",marginBottom:".8rem",animation:"float 2s infinite"}}>✦</div>
+                  <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.25rem",color:C.aura,marginBottom:".5rem"}}>Entry saved.</div>
+                  <p style={{color:C.fog,fontSize:".8rem",marginBottom:"1.1rem",fontStyle:"italic"}}>"Your words have been received. They will not be forgotten."</p>
+                  <Btn variant="outline" onClick={()=>{ setSaved(false); setEntry(""); }}>Write Another</Btn>
+                </div>
+              )}
+            </div>
+
+            {/* Mood chart */}
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1.2rem",padding:"1.5rem"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:"1rem"}}>THIS WEEK'S AURA</div>
+              <div style={{display:"flex",alignItems:"flex-end",height:90,gap:".5rem",marginBottom:".8rem"}}>
+                {[55,70,45,80,65,90,75].map((h,i)=>(
+                  <div key={i} style={{flex:1,height:`${h}%`,background:i===5?"linear-gradient(to top,#a87fd4,rgba(168,127,212,.4))":"linear-gradient(to top,#7c5cbf,rgba(124,92,191,.3))",borderRadius:"3px 3px 0 0",boxShadow:i===5?"0 0 12px rgba(168,127,212,.4)":""}}/>
+                ))}
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                {["M","T","W","T","F","S","S"].map((d,i)=>(
+                  <span key={i} style={{fontSize:".6rem",color:C.fog,flex:1,textAlign:"center"}}>{d}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <div style={{display:"flex",flexDirection:"column",gap:"1.1rem"}}>
+            {/* AI Companion message */}
+            <div style={{background:"linear-gradient(145deg,#221740,#1a1036)",border:"1px solid rgba(168,127,212,.3)",borderRadius:"1.2rem",padding:"1.4rem"}}>
+              <div style={{display:"flex",alignItems:"center",gap:".6rem",marginBottom:"1rem"}}>
+                <span style={{fontSize:"1.1rem"}}>🌿</span>
+                <div>
+                  <div style={{fontFamily:"'Cinzel',serif",fontSize:".52rem",letterSpacing:".2em",color:C.aura}}>CALM MENTOR</div>
+                  <div style={{fontSize:".6rem",color:C.fog}}>Your companion · Active</div>
+                </div>
+              </div>
+              <p style={{fontSize:".78rem",color:C.fog,fontStyle:"italic",lineHeight:1.65,borderLeft:`2px solid ${C.aura}30`,paddingLeft:".85rem"}}>
+                "You've shown up 21 days in a row. Something is shifting — quieter, more grounded. I notice it in the way you write now."
+              </p>
+            </div>
+
+            {/* Goals */}
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1.2rem",padding:"1.4rem"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:".9rem"}}>TODAY'S INTENTIONS</div>
+              {goals.map((g,i)=>(
+                <div key={g.label} onClick={()=>toggleGoal(i)} style={{display:"flex",alignItems:"center",gap:".6rem",marginBottom:".6rem",cursor:"pointer"}}>
+                  <div style={{width:17,height:17,borderRadius:4,background:g.done?G.purple:"transparent",border:`1px solid ${g.done?C.aura:"rgba(124,92,191,.25)"}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .2s"}}>
+                    {g.done&&<span style={{color:"white",fontSize:".55rem"}}>✓</span>}
+                  </div>
+                  <span style={{fontSize:".75rem",color:g.done?C.fog:C.moon,textDecoration:g.done?"line-through":"none",transition:"all .2s"}}>{g.label}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Gratitude */}
+            <div style={{background:C.surface,border:"1px solid rgba(124,92,191,.15)",borderRadius:"1.2rem",padding:"1.4rem"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:".9rem"}}>GRATITUDE</div>
+              <textarea value={gratitude} onChange={e=>setGratitude(e.target.value)} placeholder="What are you grateful for today?" style={{width:"100%",height:78,background:C.mist,border:"1px solid rgba(124,92,191,.12)",borderRadius:".7rem",padding:".75rem",color:C.moon,fontSize:".78rem",fontFamily:"'Cormorant Garamond',serif",lineHeight:1.6,resize:"none",outline:"none",transition:"border .2s"}}/>
+            </div>
+
+            {/* Upgrade CTA */}
+            <div style={{background:"linear-gradient(135deg,rgba(201,169,110,.08),rgba(124,92,191,.06))",border:"1px solid rgba(201,169,110,.2)",borderRadius:"1.2rem",padding:"1.2rem",textAlign:"center"}}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:".55rem",letterSpacing:".25em",color:C.gold,marginBottom:".6rem"}}>✦ PREMIUM</div>
+              <p style={{fontSize:".73rem",color:C.fog,lineHeight:1.6,marginBottom:"1rem"}}>Unlock AI companion, voice journaling, and life chapter reports.</p>
+              <Btn full variant="gold" onClick={()=>setPage("pricing")} style={{fontSize:".75rem",padding:".7rem"}}>Upgrade Now</Btn>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── ROOT ── */
+export default function App() {
+  const [page, setPage] = useState("landing");
+  useEffect(() => { injectStyles(); window.scrollTo(0,0); }, [page]);
+
+  const pages = { landing:<LandingPage setPage={setPage}/>, features:<FeaturesPage setPage={setPage}/>, companion:<CompanionPage setPage={setPage}/>, pricing:<PricingPage setPage={setPage}/>, signup:<SignupPage setPage={setPage}/>, dashboard:<DashboardPage setPage={setPage}/> };
+
+  return (
+    <div style={{background:C.ink,minHeight:"100vh"}}>
+      <StarCanvas/>
+      <Nav page={page} setPage={setPage}/>
+      {pages[page]||pages.landing}
+    </div>
+  );
+}
